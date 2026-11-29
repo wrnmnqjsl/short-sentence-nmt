@@ -1,0 +1,4 @@
+torch==2.10.0
+sentencepiece==0.2.1
+sacrebleu==2.5.1
+opencc-python-reimplemented==0.1.7
