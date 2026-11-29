@@ -72,6 +72,16 @@ python -m nmt.translate --checkpoint runs/lstm/best.pt --text "Thank you very mu
 
 训练自动选择 CUDA 或 CPU，也可通过 `--device cpu` 显式使用 CPU。每次训练使用新的 `--run-dir`。运行目录包含 `config.json`、每轮训练损失及验证集 chrF 的 `metrics.jsonl`，以及按验证集 chrF 选出的 `best.pt`。
 
+### 直接使用已训练权重
+
+安装依赖后，在仓库根目录运行以下命令即可用 CPU 推理。权重内包含分词器，推理可直接加载 checkpoint。
+
+```sh
+python -m nmt.translate --checkpoint artifacts/lstm-baseline/best.pt --text "Thank you very much." --device cpu
+```
+
+[基线权重 best.pt](artifacts/lstm-baseline/best.pt)与 [20 轮训练日志 metrics.jsonl](artifacts/lstm-baseline/metrics.jsonl)来自下方的基线运行。日志每行记录一轮训练交叉熵、验证集 chrF 和用时。
+
 ### 基线运行记录
 
 种子 42，在 RTX 4070 Laptop GPU 上用 25,535 个训练句对训练 20 轮。以验证集 chrF 选择第 20 轮 checkpoint，再在 3,019 个独立测试源句上评估。指标使用 SacreBLEU 2.5.1 的多参考 chrF，解码使用贪心策略。
