@@ -1,6 +1,7 @@
 """Train the fixed-summary LSTM and select a checkpoint by validation chrF."""
 
 import argparse
+from base64 import b64encode
 from itertools import zip_longest
 import json
 from pathlib import Path
@@ -71,6 +72,7 @@ def train(args: argparse.Namespace) -> None:
     device = resolve_device(args.device)
     tokenizer_bytes = (args.data_dir / "tokenizer.model").read_bytes()
     tokenizer = spm.SentencePieceProcessor(model_proto=tokenizer_bytes)
+    checkpoint_tokenizer = b64encode(tokenizer_bytes).decode("ascii")
     training = read_split(args.data_dir / "train.jsonl")[:args.train_limit]
     validation = read_split(args.data_dir / "valid.jsonl")[:args.valid_limit]
     if not training or not validation:
@@ -135,7 +137,7 @@ def train(args: argparse.Namespace) -> None:
                     "model": "lstm",
                     "model_config": model_config,
                     "model_state": model.state_dict(),
-                    "tokenizer": tokenizer_bytes,
+                    "tokenizer": checkpoint_tokenizer,
                     "epoch": epoch,
                     "valid_chrf": score,
                 },

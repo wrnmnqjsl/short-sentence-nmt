@@ -1,6 +1,7 @@
 """Translate a sentence using a saved LSTM checkpoint and its tokenizer."""
 
 import argparse
+from base64 import b64decode
 from pathlib import Path
 
 import sentencepiece as spm
@@ -22,7 +23,10 @@ def main() -> None:
 
     device = resolve_device(args.device)
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-    tokenizer = spm.SentencePieceProcessor(model_proto=checkpoint["tokenizer"])
+    tokenizer_bytes = checkpoint["tokenizer"]
+    if isinstance(tokenizer_bytes, str):
+        tokenizer_bytes = b64decode(tokenizer_bytes, validate=True)
+    tokenizer = spm.SentencePieceProcessor(model_proto=tokenizer_bytes)
     model = LSTMTranslator(**checkpoint["model_config"])
     model.load_state_dict(checkpoint["model_state"])
     model.to(device).eval()

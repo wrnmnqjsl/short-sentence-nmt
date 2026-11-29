@@ -57,6 +57,16 @@ python -m nmt.translate --checkpoint runs/lstm/best.pt --text "Thank you very mu
 
 训练自动选择 CUDA 或 CPU，也可通过 `--device cpu` 显式使用 CPU。每次训练使用新的 `--run-dir`。运行目录包含 `config.json`、每轮训练损失及验证集 chrF 的 `metrics.jsonl`，以及按验证集 chrF 选出的 `best.pt`。
 
+### 基线运行记录
+
+种子 42，在 RTX 4070 Laptop GPU 上用 25,535 个训练句对训练 20 轮。以验证集 chrF 选择第 20 轮 checkpoint，再在 3,019 个独立测试源句上评估。指标使用 SacreBLEU 2.5.1 的多参考 chrF，解码使用贪心策略。
+
+| 训练轮数 | 训练 token 交叉熵（第 1 → 20 轮） | 验证集 chrF | 测试集 chrF |
+| ---: | ---: | ---: | ---: |
+| 20 | 5.5328 → 2.8355 | 10.58 | 10.47 |
+
+该次全量训练使用 Python 3.10.19 和 PyTorch 2.1.2（CUDA 12.1）。推荐环境 PyTorch 2.10.0（CUDA 12.8）另行验证了小样本训练、checkpoint 加载和推理。
+
 ## 模型设计
 
 编码器和解码器各用一层 LSTM，词嵌入维度 128，隐藏维度 192。编码器的最终隐藏状态和细胞状态用于初始化解码器。固定的编码摘要与每步的目标词嵌入拼接后送入解码器。训练用右移目标序列做 teacher forcing，交叉熵忽略 padding。推理从 BOS 开始做贪心解码，遇到 EOS 结束。
