@@ -17,7 +17,7 @@
 - [固定向量 LSTM](nmt/model.py)已接入[训练和验证](nmt/train.py)。训练用 teacher forcing，并按验证集多参考 chrF 保存最佳 checkpoint。
 - [单句推理](nmt/translate.py)已验证可从 checkpoint 读取权重和分词器，并用贪心解码输出中文。全量训练和独立测试结果见[基线运行记录](#基线运行记录)。
 
-当前训练和推理入口使用固定向量 LSTM。加性注意力、Transformer 和统一测试评测的接入任务见[分工实施指南](#分工实施指南)。
+训练入口已支持按模型名选择实现，推理入口会从 checkpoint 读取模型名、构造参数和分词器。已提供固定向量 LSTM；B、C 可按[接入约定](#模型接入)加入各自的实现。D 的统一测试评测见[分工实施指南](#分工实施指南)。
 
 ## 环境
 
@@ -98,19 +98,39 @@ python -m nmt.translate --checkpoint artifacts/lstm-baseline/best.pt --text "Tha
 
 代码入口是 `nmt/data.py`（预处理与分词）、`nmt/model.py`（模型）、`nmt/train.py`（训练和验证）、`nmt/translate.py`（推理）。
 
+## 模型接入
+
+训练默认使用 `lstm`。B、C 分别加入下表中的文件和类，即可用同一套训练和推理命令。
+
+| `--model` | 源文件 | 模型类 |
+| --- | --- | --- |
+| `lstm` | `nmt/model.py` | `LSTMTranslator` |
+| `lstm_attention` | `nmt/lstm_attention.py` | `LSTMAttentionTranslator` |
+| `transformer` | `nmt/transformer.py` | `TransformerTranslator` |
+
+模型类继承 `torch.nn.Module`，构造函数接收 `vocab_size` 并为其他参数提供默认值。下面是 B、C 新增模型类后各自执行的命令。可选的 `--model-config` 接收 JSON 对象，用于覆盖构造参数。词表大小由分词器提供。
+
+```sh
+python -m nmt.train --model lstm_attention
+python -m nmt.train --model transformer
+python -m nmt.translate --checkpoint runs/lstm_attention/best.pt --text "Thank you very much."
+```
+
+训练默认写入 `runs/<model>/`。`best.pt` 记录所用架构和构造参数。D 可以调用 `nmt.runtime.load_translator(checkpoint_path, device)` 获取已处于评估模式的模型和对应分词器，复用相同的 checkpoint 加载流程。
+
 ## 分工实施指南
 
 ### 共用接口与实验设置
 
 - 所有模型读取同一份 `data/processed/manifest.json` 和分词器。保留 `PAD=0`、`BOS=1`、`EOS=2`、`UNK=3`，用右移的目标序列训练，交叉熵忽略 PAD。
-- 模型沿用 `forward(src_ids, tgt_input_ids)`，返回形状为 `[B, T, V]` 的 logits。推理沿用 `generate(src_ids, max_new_tokens=64)`，返回生成的 token ID 和可选的注意力权重，遇 EOS 停止。
+- 模型沿用 `forward(src_ids, tgt_input_ids)`，返回形状为 `[B, T, V]` 的 logits。输入为右侧用 PAD 补齐的整数 token 张量，源序列以 EOS 结束，目标输入以 BOS 开始。推理沿用 `generate(src_ids, max_new_tokens=64)`，返回生成的 token ID 和可选的注意力权重。每个样本遇 EOS 停止，批内已结束样本可用 PAD 补齐，生成的序列从第一个预测 token 开始。
 - 在同一环境下比较三组。首轮沿用种子 42、batch size 64、学习率 3e-4、20 轮和贪心解码。每组先在小样本上检查训练和推理，再按验证集 chrF 选 checkpoint。保存各组的配置、数据清单、参数量和训练时长。
 
 ### A 吴泽澔 · 数据、基线与入口接入
 
 1. 用[预处理命令](#数据预处理与分词)和[基线命令](#训练和推理)核对现有流程。把同一份数据和分词器哈希提供给 B、C、D，保证后续结果可以对应到同一切分。
-2. 在 `nmt/train.py` 接入模型选择，默认仍使用固定向量 LSTM。在 `nmt/translate.py` 共用按 checkpoint 的 `model` 和 `model_config` 构建、加载模型的逻辑，供 D 的评测复用。
-3. 验收时用原命令加载现有 LSTM checkpoint，再用统一实验环境复跑对照基线。三种模型各自生成独立的运行目录和日志。
+2. 公共训练和推理入口已接入模型选择，并保留现有 LSTM checkpoint 的兼容性。协助 B、C 各自用共用入口完成一次训练和加载验证。
+3. 对照实验开始时，用统一实验环境复跑 LSTM 基线。三种模型各自生成独立的运行目录和日志。
 
 ### B 胡源鹏 · LSTM 加性注意力
 

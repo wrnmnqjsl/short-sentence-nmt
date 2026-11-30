@@ -1,14 +1,13 @@
-"""Translate a sentence using a saved LSTM checkpoint and its tokenizer."""
+"""Translate a sentence using a saved model and its tokenizer."""
 
 import argparse
-from base64 import b64decode
 from pathlib import Path
 
-import sentencepiece as spm
 import torch
 
 from .data import decode_translation, encode_source
-from .model import LSTMTranslator, resolve_device
+from .model import resolve_device
+from .runtime import load_translator
 
 
 def main() -> None:
@@ -22,16 +21,13 @@ def main() -> None:
         parser.error("Provide nonempty text and a positive generation limit.")
 
     device = resolve_device(args.device)
-    checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-    tokenizer_bytes = checkpoint["tokenizer"]
-    if isinstance(tokenizer_bytes, str):
-        tokenizer_bytes = b64decode(tokenizer_bytes, validate=True)
-    tokenizer = spm.SentencePieceProcessor(model_proto=tokenizer_bytes)
-    model = LSTMTranslator(**checkpoint["model_config"])
-    model.load_state_dict(checkpoint["model_state"])
-    model.to(device).eval()
+    try:
+        model, tokenizer = load_translator(args.checkpoint, device)
+    except ValueError as error:
+        parser.error(str(error))
     source = torch.tensor([encode_source(tokenizer, args.text)], device=device)
-    tokens, _ = model.generate(source, args.max_new_tokens)
+    with torch.inference_mode():
+        tokens, _ = model.generate(source, args.max_new_tokens)
     print(decode_translation(tokenizer, tokens[0].tolist()))
 
 
